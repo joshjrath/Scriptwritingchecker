@@ -568,3 +568,92 @@ class TestShowInTheAudit(unittest.TestCase):
         self.assertRegex(trace, r"\n  show       : ")
         # distinct from the Discord channel line the trace already carries
         self.assertNotIn("  channel    :", trace)
+
+
+try:
+    from discord.abc import Messageable
+except ImportError:  # discord.py is optional; only the live pull needs it
+    Messageable = None
+
+
+@unittest.skipIf(Messageable is None, "discord.py is not installed")
+class TestReadingALongChannel(unittest.IsolatedAsyncioTestCase):
+    """A busy drop-box channel must still show its newest briefs.
+
+    Driven through discord.py's own `history()` so the paging and ordering are
+    the real ones: `oldest_first=True` starts at the channel's first message,
+    which means any limit drops the newest messages, not the oldest.
+    """
+
+    TOTAL = 400  # past max_messages_per_thread (300)
+
+    def _channel(self):
+        from types import SimpleNamespace
+
+        total = self.TOTAL
+        rows = [{"id": str(i)} for i in range(1, total + 1)]
+
+        async def logs_from(channel_id, limit, before=None, after=None, around=None):
+            if after is not None:  # newest-first, like Discord's REST API
+                found = [r for r in rows if int(r["id"]) > int(after)][:limit]
+                return list(reversed(found))
+            found = [r for r in rows if before is None or int(r["id"]) < int(before)]
+            return list(reversed(found[-limit:]))
+
+        def create_message(channel, data):
+            mid = int(data["id"])
+            # The newest message is the brief; everything before it is chatter.
+            content = BRIEF if mid == total else "thanks!"
+            return SimpleNamespace(
+                id=mid,
+                author=SimpleNamespace(
+                    id=int(ME.id), name=ME.name, display_name=ME.display_name, bot=False
+                ),
+                content=content,
+                created_at=NOW - timedelta(days=2) + timedelta(minutes=mid),
+                edited_at=None,
+                attachments=[],
+                embeds=[],
+                message_snapshots=[],
+                reference=None,
+                jump_url=f"https://discord.com/channels/9/9/{mid}",
+            )
+
+        class Thread:
+            id = total  # a thread opened on a message shares that message's id
+            name = "09-25-26 | VIDEO-001 | What If Sans Remembered Every RESET?"
+
+            async def history(self, **kwargs):
+                return
+                yield  # pragma: no cover - makes this an async generator
+
+        class Channel(Messageable):
+            id = 5
+            name = "my-assignments"
+            threads = [Thread()]
+
+            def __init__(self):
+                self._state = SimpleNamespace(
+                    http=SimpleNamespace(logs_from=logs_from),
+                    create_message=create_message,
+                )
+
+            async def _get_channel(self):
+                return self
+
+            async def archived_threads(self, **kwargs):
+                return
+                yield  # pragma: no cover
+
+        return Channel()
+
+    async def test_a_brief_past_the_300th_message_still_arrives(self):
+        from types import SimpleNamespace
+
+        from scriptcheck.sources.discord_bot import collect_dropbox
+
+        guild = SimpleNamespace(id=9, name="My Server")
+        found = await collect_dropbox(guild, self._channel(), CONFIG)
+
+        self.assertEqual([t.id for t in found], [str(self.TOTAL)])
+        self.assertIn("What If Sans", found[0].name)

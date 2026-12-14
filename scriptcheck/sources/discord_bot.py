@@ -109,9 +109,12 @@ async def collect_dropbox(guild, channel, config: Config, create_threads: bool =
     raw = []
     replies_to: dict[str, str] = {}
     try:
-        async for message in channel.history(
-            limit=config.max_messages_per_thread, oldest_first=True
-        ):
+        # No cap here. `oldest_first=True` starts at the channel's *first*
+        # message, so any limit silently drops the newest ones: with the
+        # per-thread cap of 300, a drop-box channel stopped showing new briefs
+        # the moment it passed 300 messages. The cap belongs on a thread (one
+        # assignment's chatter), not on the channel every brief lands in.
+        async for message in channel.history(limit=None, oldest_first=True):
             raw.append(message)
             reference = getattr(message, "reference", None)
             if reference and getattr(reference, "message_id", None):
