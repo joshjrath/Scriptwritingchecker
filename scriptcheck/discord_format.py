@@ -147,13 +147,23 @@ def summary_line(items: Iterable[Assignment]) -> str:
     return "  ·  ".join(parts) if parts else "Nothing on the board."
 
 
+#: With the Runway picture, it already shows these; only what needs you gets a card.
+ACTION_SECTIONS = {Status.OVERDUE, Status.DUE_TODAY, Status.DUE_SOON, Status.NO_DEADLINE}
+
+
 def digest_embeds(
     items: list[Assignment],
     now: Optional[datetime] = None,
     title: str = "Script Board",
     board_url: str = "",
+    picture: bool = False,
+    tz: str = "America/New_York",
 ) -> list[dict]:
-    """The twice-daily digest: a header, then one colour-coded card per status."""
+    """The twice-daily digest: a header, then one colour-coded card per status.
+
+    With ``picture``, the header carries the Runway graphic, and only the
+    sections that need you follow it, as clickable cards.
+    """
 
     now = now or datetime.now(timezone.utc)
     shown = [
@@ -176,15 +186,68 @@ def digest_embeds(
     }
     if board_url:
         header["url"] = board_url
+    if picture:
+        drawn = _draw(lambda g: g.render_runway(items, now=now, tz=tz, title=title))
+        if drawn:
+            from .notify import with_image
+
+            # The picture's own tiles carry the counts.
+            header["description"] = ""
+            header = with_image(header, "runway.png", drawn)
+        else:
+            picture = False
     embeds = [header]
     for status in SECTION_ORDER:
+        if picture and status not in ACTION_SECTIONS:
+            continue
         group = [a for a in shown if a.status is status]
         if group:
             embeds.extend(_section_embeds(status, [item_block(a, now) for a in group]))
     shown_ids = {id(a) for a in shown}
     hidden = sum(1 for a in items if a.status.is_submitted and id(a) not in shown_ids)
     if hidden:
-        header["description"] += f"\n-# {hidden} older deliveries are on the board, not repeated here."
+        embeds[0]["description"] += f"\n-# {hidden} older deliveries are on the board, not repeated here."
+    embeds[0]["description"] = embeds[0]["description"].strip()
+    if not embeds[0]["description"]:
+        embeds[0].pop("description")
+    return embeds
+
+
+def _draw(render) -> Optional[bytes]:
+    """Draw a picture, or None if that is not possible here.
+
+    A missing library or a drawing bug must never stop a reminder, so any
+    failure falls back to the text cards.
+    """
+
+    try:
+        from . import graphics
+
+        if not graphics.available():
+            return None
+        return render(graphics)
+    except Exception:  # pragma: no cover - logged by the caller's logger
+        import logging
+
+        logging.getLogger("scriptcheck").exception("drawing failed; sending text only")
+        return None
+
+
+def alert_embeds(alerts, now=None, picture: bool = False, tz: str = "America/New_York") -> list[dict]:
+    """The live alerts as cards, each with its countdown-ring picture."""
+
+    embeds = []
+    for i, alert in enumerate(alerts[:MESSAGE_EMBED_LIMIT * 3]):
+        embed = alert_embed(alert, now)
+        if picture:
+            drawn = _draw(lambda g: g.render_alert_card(alert, now=now, tz=tz))
+            if drawn:
+                from .notify import with_image
+
+                # The card says it all; keep only the clickable title above it.
+                embed.pop("description", None)
+                embed = with_image(embed, f"alert-{i}.png", drawn)
+        embeds.append(embed)
     return embeds
 
 

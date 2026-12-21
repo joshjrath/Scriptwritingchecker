@@ -288,7 +288,12 @@ def cmd_notify(args) -> int:
         from .discord_format import digest_embeds
 
         embeds = digest_embeds(
-            items, now=now, title=config.board_title, board_url=config.board_url
+            items,
+            now=now,
+            title=config.board_title,
+            board_url=config.board_url,
+            picture=config.post_images,
+            tz=config.display_timezone,
         )
         sent = send_webhook(url, mention_user_ids=ping, embeds=embeds)
     print(f"Sent {sent} message(s) to the webhook.")

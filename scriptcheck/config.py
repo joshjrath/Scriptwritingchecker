@@ -117,6 +117,8 @@ class Config:
     webhook_url: str = ""
     #: Public address of the board, linked from the Discord digest's header.
     board_url: str = ""
+    #: Draw the Runway digest and the countdown-ring alert cards (needs Pillow).
+    post_images: bool = True
     data_file: str = "data/threads.json"
     #: Hand corrections that beat the parser, keyed by thread ID.
     overrides_file: str = "overrides.json"

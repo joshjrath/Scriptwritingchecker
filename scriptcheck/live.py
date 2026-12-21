@@ -234,25 +234,37 @@ class LiveBoard:
         log.info("alerting: %s", body.replace("\n", " | ")[:200])
         if not url:
             return
-        from .discord_format import alert_embed
-        from .notify import build_payloads
+        from .discord_format import alert_embeds
+        from .notify import build_payloads, encode_multipart, without_files
 
         ping = (
             self.config.my_user_ids
             if should_mention(alerts, self.config.mention_kinds)
             else None
         )
-        payloads = build_payloads(
-            embeds=[alert_embed(a) for a in alerts], mention_user_ids=ping
+        embeds = await asyncio.to_thread(
+            alert_embeds,
+            alerts,
+            picture=self.config.post_images,
+            tz=self.config.display_timezone,
         )
+        payloads = build_payloads(embeds=embeds, mention_user_ids=ping)
+        timeout = self.aiohttp.ClientTimeout(total=20)
         try:
             async with self.aiohttp.ClientSession() as session:
                 for payload in payloads:
-                    await session.post(
-                        url,
-                        json=payload,
-                        timeout=self.aiohttp.ClientTimeout(total=20),
-                    )
+                    if payload.get("_files"):
+                        data, kind = encode_multipart(payload)
+                        async with session.post(
+                            url, data=data, headers={"Content-Type": kind}, timeout=timeout
+                        ) as response:
+                            if response.status < 400:
+                                continue
+                            log.warning("webhook refused the picture (%s); sending text", response.status)
+                        payload = without_files(payload)
+                    async with session.post(url, json=payload, timeout=timeout) as response:
+                        if response.status >= 400:
+                            log.error("webhook returned %s", response.status)
         except Exception:
             log.exception("webhook post failed")
 
