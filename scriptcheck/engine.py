@@ -33,6 +33,40 @@ from .parsing import (
 )
 
 
+#: A message that is just one of these words archives a script (it was
+#: scrapped) or brings it back. Whole message only, so "check the archive
+#: for the old draft" does nothing.
+ARCHIVE_WORDS = {"archive", "archived", "scrap", "scrapped"}
+RESTORE_WORDS = {"unarchive", "unscrap", "restore"}
+
+
+def archive_command(text: str) -> Optional[bool]:
+    """True for "archive", False for "unarchive", None for anything else."""
+
+    word = re.sub(r"[^a-z]", "", (text or "").lower())
+    if word in ARCHIVE_WORDS:
+        return True
+    if word in RESTORE_WORDS:
+        return False
+    return None
+
+
+def is_scrapped(thread: Thread) -> bool:
+    """Whether the latest archive/unarchive message in the thread archives it."""
+
+    opening = thread.opening_post
+    scrapped = False
+    later = sorted(
+        (m for m in thread.messages if m is not opening),
+        key=lambda m: m.created_at or datetime.min.replace(tzinfo=timezone.utc),
+    )
+    for message in later:
+        command = archive_command(message.content)
+        if command is not None:
+            scrapped = command
+    return scrapped
+
+
 def _is_me(message: Message, config: Config) -> bool:
     if config.my_user_ids and message.author.id:
         if str(message.author.id) in {str(u) for u in config.my_user_ids}:
@@ -116,6 +150,7 @@ def build_assignment(thread: Thread, config: Config, now: Optional[datetime] = N
         title=title_info.title,
         tags=list(thread.tags),
         archived=thread.archived,
+        scrapped=is_scrapped(thread),
     )
 
     opening = thread.opening_post
@@ -305,6 +340,8 @@ def build_assignment(thread: Thread, config: Config, now: Optional[datetime] = N
 def _status_for(
     assignment: Assignment, mine: Optional[bool], config: Config, now: datetime
 ) -> Status:
+    if assignment.scrapped:
+        return Status.IGNORED
     tags_lower = {t.strip().lower() for t in assignment.tags}
     if tags_lower & {t.strip().lower() for t in config.ignore_tags}:
         return Status.IGNORED

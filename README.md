@@ -71,7 +71,7 @@ python -m scriptcheck report -i tests/fixtures/sample_threads.json --now 2026-09
 | `SUBMITTED` | Drive link posted before the deadline. |
 | `SUBMITTED_LATE` | Drive link posted, but after the deadline. |
 | `NOT_MINE` | The role section names someone else (hidden unless `--all`). |
-| `IGNORED` | Thread carries one of `ignore_tags`. |
+| `IGNORED` | Thread carries one of `ignore_tags`, or was archived (below). |
 
 Extra flags it raises:
 
@@ -461,6 +461,14 @@ summary and then one card per status, most urgent first. Deliveries older than a
 week are left off, since the board already has them. Set `board_url` (or
 `$SCRIPTCHECK_BOARD_URL`) to make the digest's header link to the board, and pass
 `notify --plain` for the old plain-text digest.
+
+### Archiving a scrapped script
+
+When a script is scrapped, type **`archive`** in its thread (or reply `archive`
+to the brief). It drops off the board, the digest, the Runway and every
+reminder, as if it were deleted. `scrapped` works too. Changed your mind? Type
+`unarchive` and it comes back. It has to be the whole message, so "check the
+archive" does nothing.
 
 ### Pinging you when a deadline is missed
 

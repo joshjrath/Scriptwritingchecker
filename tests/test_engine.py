@@ -144,6 +144,49 @@ class TestEngine(unittest.TestCase):
         )
 
 
+class TestArchive(unittest.TestCase):
+    """Typing "archive" in a thread scraps the script everywhere."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.threads = load_threads(FIXTURE)
+
+    def with_messages(self, *texts):
+        from copy import deepcopy
+        from datetime import timedelta
+
+        from scriptcheck.models import Message
+
+        thread = deepcopy(next(t for t in self.threads if t.id == "1003"))
+        start = NOW - timedelta(hours=1)
+        for i, text in enumerate(texts):
+            thread.messages.append(
+                Message(id=f"9{i}", content=text, created_at=start + timedelta(minutes=i))
+            )
+        return thread
+
+    def test_archive_hides_an_overdue_script(self):
+        thread = self.with_messages("Archive.")
+        self.assertEqual(build_assignment(thread, CONFIG, NOW).status, Status.IGNORED)
+        self.assertEqual(build_assignments([thread], CONFIG, now=NOW, overrides={}), [])
+
+    def test_unarchive_brings_it_back(self):
+        thread = self.with_messages("archive", "unarchive")
+        self.assertEqual(build_assignment(thread, CONFIG, NOW).status, Status.OVERDUE)
+
+    def test_the_word_inside_a_sentence_does_nothing(self):
+        thread = self.with_messages("check the archive for the old draft")
+        self.assertEqual(build_assignment(thread, CONFIG, NOW).status, Status.OVERDUE)
+
+    def test_a_deadline_override_keeps_it_archived(self):
+        thread = self.with_messages("scrapped")
+        items = build_assignments(
+            [thread], CONFIG, now=NOW, include_all=True,
+            overrides={"1003": {"deadline": "2026-09-30T12:00:00Z"}},
+        )
+        self.assertEqual(items[0].status, Status.IGNORED)
+
+
 class TestReports(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
