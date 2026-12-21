@@ -274,7 +274,6 @@ def cmd_notify(args) -> int:
         print("Nothing needs action; no reminder sent.")
         return 0
     url = args.webhook or config.webhook_url
-    body = render(items, config, fmt="md", now=now)
     from .models import Status
 
     ping = (
@@ -283,7 +282,20 @@ def cmd_notify(args) -> int:
         and any(a.status is Status.OVERDUE for a in items)
         else None
     )
-    sent = send_webhook(url, body, mention_user_ids=ping)
+    if args.plain:
+        sent = send_webhook(url, render(items, config, fmt="md", now=now), mention_user_ids=ping)
+    else:
+        from .discord_format import digest_embeds
+
+        embeds = digest_embeds(
+            items,
+            now=now,
+            title=config.board_title,
+            board_url=config.board_url,
+            picture=config.post_images,
+            tz=config.display_timezone,
+        )
+        sent = send_webhook(url, mention_user_ids=ping, embeds=embeds)
     print(f"Sent {sent} message(s) to the webhook.")
     return 0
 
@@ -433,6 +445,11 @@ def build_parser() -> argparse.ArgumentParser:
         "--only-if-action",
         action="store_true",
         help="Stay quiet unless something is due, overdue or unparsed.",
+    )
+    notify.add_argument(
+        "--plain",
+        action="store_true",
+        help="Post the old plain-text digest instead of colour-coded embeds.",
     )
     notify.set_defaults(func=cmd_notify)
     return parser

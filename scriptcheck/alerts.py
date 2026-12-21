@@ -31,6 +31,11 @@ class Alert:
     title: str
     text: str
     url: str = ""
+    deadline: Optional[datetime] = None
+    slot: str = ""
+    word_count: Optional[int] = None
+    assigned_at: Optional[datetime] = None
+    delivered_at: Optional[datetime] = None
 
     def line(self) -> str:
         name = f"[{self.title}]({self.url})" if self.url else f"**{self.title}**"
@@ -115,7 +120,22 @@ class AlertTracker:
             title = assignment.title or assignment.thread_name
 
             def make(kind: str, text: str) -> Alert:
-                return Alert(kind, key, title, text, assignment.jump_url)
+                return Alert(
+                    kind,
+                    key,
+                    title,
+                    text,
+                    assignment.jump_url,
+                    deadline=assignment.deadline,
+                    slot=assignment.slot,
+                    word_count=assignment.word_count,
+                    assigned_at=assignment.assigned_at,
+                    delivered_at=(
+                        assignment.first_submission.posted_at
+                        if assignment.first_submission
+                        else None
+                    ),
+                )
 
             if before is None:
                 if self._wants(NEW) and assignment.status not in (

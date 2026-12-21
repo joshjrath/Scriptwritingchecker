@@ -234,24 +234,37 @@ class LiveBoard:
         log.info("alerting: %s", body.replace("\n", " | ")[:200])
         if not url:
             return
-        from .notify import mention_payload
+        from .discord_format import alert_embeds
+        from .notify import build_payloads, encode_multipart, without_files
 
-        allowed = {"parse": []}
-        if should_mention(alerts, self.config.mention_kinds):
-            prefix, mentions = mention_payload(self.config.my_user_ids)
-            if prefix:
-                body, allowed = f"{prefix}\n{body}", mentions
+        ping = (
+            self.config.my_user_ids
+            if should_mention(alerts, self.config.mention_kinds)
+            else None
+        )
+        embeds = await asyncio.to_thread(
+            alert_embeds,
+            alerts,
+            picture=self.config.post_images,
+            tz=self.config.display_timezone,
+        )
+        payloads = build_payloads(embeds=embeds, mention_user_ids=ping)
+        timeout = self.aiohttp.ClientTimeout(total=20)
         try:
             async with self.aiohttp.ClientSession() as session:
-                await session.post(
-                    url,
-                    json={
-                        "content": body[:1900],
-                        "username": "Script Check",
-                        "allowed_mentions": allowed,
-                    },
-                    timeout=self.aiohttp.ClientTimeout(total=20),
-                )
+                for payload in payloads:
+                    if payload.get("_files"):
+                        data, kind = encode_multipart(payload)
+                        async with session.post(
+                            url, data=data, headers={"Content-Type": kind}, timeout=timeout
+                        ) as response:
+                            if response.status < 400:
+                                continue
+                            log.warning("webhook refused the picture (%s); sending text", response.status)
+                        payload = without_files(payload)
+                    async with session.post(url, json=payload, timeout=timeout) as response:
+                        if response.status >= 400:
+                            log.error("webhook returned %s", response.status)
         except Exception:
             log.exception("webhook post failed")
 

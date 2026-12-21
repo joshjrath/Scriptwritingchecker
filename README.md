@@ -436,6 +436,32 @@ the reminders re-arm for the new one.
 
 Drop any kind from `alert_kinds` to stop hearing about it.
 
+### What it looks like in Discord
+
+**The Runway.** The digest opens with a drawn picture of the whole board: every
+script is a fuse burning from a bright NOW line toward its deadline. Overdue
+ones have burned past it in red, and deliveries land as green checks. The scale
+works like perspective: the next few hours get the most room, and days further
+out compress toward the horizon, so an 8-hour deadline never shrinks to a dot.
+Under it, only the scripts that need you get clickable cards.
+
+**Countdown cards.** Every live alert carries its own card: a huge "1h 12m LATE"
+or "2h 00m LEFT", and a ring showing how much of the writing window has gone.
+
+The pictures are drawn by the bot itself (Pillow, with the Inter font bundled),
+so nothing leaves your host. If drawing or uploading ever fails, the message
+goes out as text cards anyway: a picture never costs you a reminder. Set
+`post_images` to `false` for text cards only.
+
+Every message is a colour-coded card: red for overdue, orange for due today,
+yellow for due soon, blue for an unreadable deadline, green for delivered. Times
+are Discord timestamps, so each reader sees them in their own timezone and the
+"in 8 hours" counts down live. The twice-daily digest opens with a one-line
+summary and then one card per status, most urgent first. Deliveries older than a
+week are left off, since the board already has them. Set `board_url` (or
+`$SCRIPTCHECK_BOARD_URL`) to make the digest's header link to the board, and pass
+`notify --plain` for the old plain-text digest.
+
 ### Pinging you when a deadline is missed
 
 Alerts are quiet messages by default. An **overdue** alert is the exception: it
@@ -718,6 +744,8 @@ embedding in a host that supplies its own document shell.
 | `logo_url` | `""` | Your logo, as a URL the browser can reach. |
 | `board_title` | `Script Board` | Header text and browser tab title. |
 | `webhook_url` | `""` | Where `notify` and live alerts post. |
+| `board_url` | `""` | Board address linked from the Discord digest's header. |
+| `post_images` | `true` | Draw the Runway digest and countdown-ring alert cards. |
 | `access_token` | `""` | Your own secret for the live board; empty means open. |
 | `view_token` | `""` | Read-only secret to share with a team. |
 | `serve_host` / `serve_port` | `0.0.0.0` / `8080` | Where `serve` binds. |

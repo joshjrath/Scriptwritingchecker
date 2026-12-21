@@ -167,9 +167,18 @@ class TestAlertMentions(unittest.IsolatedAsyncioTestCase):
         from aiohttp import web
 
         self.posts = []
+        self.uploads = []
+        self.refuse_pictures = False
 
         async def hook(request):
-            self.posts.append(await request.json())
+            if request.content_type.startswith("multipart/"):
+                if self.refuse_pictures:
+                    return web.Response(status=400)
+                form = await request.post()
+                self.posts.append(json.loads(form["payload_json"]))
+                self.uploads.append(form["files[0]"].file.read())
+            else:
+                self.posts.append(await request.json())
             return web.Response(status=204)
 
         app = web.Application()
@@ -191,16 +200,35 @@ class TestAlertMentions(unittest.IsolatedAsyncioTestCase):
 
         await self.board.send_alerts([Alert(OVERDUE, "1", "A Script", "late")])
         post = self.posts[0]
-        self.assertTrue(post["content"].startswith("<@111111111111111111>\n"))
+        self.assertEqual(post["content"], "<@111111111111111111>")
         self.assertEqual(post["allowed_mentions"]["users"], ["111111111111111111"])
+        self.assertEqual(post["embeds"][0]["author"]["name"], "Deadline missed")
+        self.assertEqual(post["embeds"][0]["title"], "A Script")
+
+    async def test_the_alert_carries_its_countdown_card(self):
+        from scriptcheck.alerts import OVERDUE, Alert
+
+        await self.board.send_alerts([Alert(OVERDUE, "1", "A Script", "late")])
+        self.assertEqual(self.posts[0]["embeds"][0]["image"]["url"], "attachment://alert-0.png")
+        self.assertTrue(self.uploads[0].startswith(b"\x89PNG"))
+
+    async def test_a_refused_picture_still_delivers_the_alert(self):
+        from scriptcheck.alerts import OVERDUE, Alert
+
+        self.refuse_pictures = True
+        await self.board.send_alerts([Alert(OVERDUE, "1", "A Script", "late")])
+        self.assertEqual(len(self.posts), 1)
+        self.assertEqual(self.posts[0]["content"], "<@111111111111111111>")
+        self.assertNotIn("image", self.posts[0]["embeds"][0])
 
     async def test_other_alerts_stay_quiet(self):
         from scriptcheck.alerts import DUE_IN, Alert
 
         await self.board.send_alerts([Alert(DUE_IN, "1", "A Script", "soon")])
         post = self.posts[0]
-        self.assertNotIn("<@", post["content"])
+        self.assertNotIn("content", post)
         self.assertEqual(post["allowed_mentions"], {"parse": []})
+        self.assertEqual(len(post["embeds"]), 1)
 
 
 class TestAccessToken(unittest.IsolatedAsyncioTestCase):

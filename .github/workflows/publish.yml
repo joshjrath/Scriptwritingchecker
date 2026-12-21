@@ -95,6 +95,7 @@ jobs:
           python - <<'PY'
           import os, sys
           sys.path.insert(0, ".")
+          from scriptcheck.discord_format import failure_embed
           from scriptcheck.notify import send_webhook
           url = os.environ.get("SCRIPTCHECK_WEBHOOK_URL", "")
           run = "%s/%s/actions/runs/%s" % (
@@ -105,11 +106,5 @@ jobs:
           if not url:
               print("No webhook configured; cannot report the failure.")
               sys.exit(0)
-          send_webhook(
-              url,
-              "**Script board did not update.**\n"
-              "The scheduled run failed, so the board is stale and no reminder "
-              "was sent. Nothing below it can be trusted until this is fixed.\n"
-              f"{run}",
-          )
+          send_webhook(url, embeds=[failure_embed(run)])
           PY
