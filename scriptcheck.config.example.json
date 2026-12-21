@@ -38,6 +38,9 @@
     "deadline_changed",
     "needs_review"
   ],
+  "mention_kinds": [
+    "overdue"
+  ],
   "resync_minutes": 15,
   "serve_port": 8080
 }

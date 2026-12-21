@@ -436,6 +436,21 @@ the reminders re-arm for the new one.
 
 Drop any kind from `alert_kinds` to stop hearing about it.
 
+### Pinging you when a deadline is missed
+
+Alerts are quiet messages by default. An **overdue** alert is the exception: it
+opens with an `@mention` of you (your `my_user_ids`), so a missed deadline
+reaches your phone as a ping instead of sitting unread in the channel. The
+twice-daily `notify` digest does the same whenever anything on it is overdue.
+
+```json
+{ "mention_kinds": ["overdue", "due_in"] }
+```
+
+Add any alert kind to `mention_kinds` to be pinged for it too, or set it to `[]`
+to never be pinged. Only the IDs in `my_user_ids` can ever be pinged — a role or
+`@everyone` quoted from a brief never is.
+
 ### Configuring a host with no filesystem
 
 On Railway, Render or Fly there is no config file to edit, so the whole config
@@ -709,6 +724,7 @@ embedding in a host that supplies its own document shell.
 | `resync_minutes` | `15` | Safety-net full resync in live mode. |
 | `reminder_lead_hours` | `[24, 2]` | How far ahead of a deadline to ping. |
 | `alert_kinds` | all six | Which live alerts to send. |
+| `mention_kinds` | `["overdue"]` | Which alerts also `@mention` you. `[]` never pings. |
 | `data_file` | `data/threads.json` | Default fetch/report path. |
 | `overrides_file` | `overrides.json` | Hand corrections that beat the parser. |
 

@@ -81,6 +81,9 @@ def cmd_init(args) -> int:
                 "deadline_changed",
                 "needs_review"
         ],
+        "mention_kinds": [
+                "overdue"
+        ],
         "resync_minutes": 15,
         "serve_port": 8080
     }
@@ -272,7 +275,15 @@ def cmd_notify(args) -> int:
         return 0
     url = args.webhook or config.webhook_url
     body = render(items, config, fmt="md", now=now)
-    sent = send_webhook(url, body)
+    from .models import Status
+
+    ping = (
+        config.my_user_ids
+        if "overdue" in config.mention_kinds
+        and any(a.status is Status.OVERDUE for a in items)
+        else None
+    )
+    sent = send_webhook(url, body, mention_user_ids=ping)
     print(f"Sent {sent} message(s) to the webhook.")
     return 0
 

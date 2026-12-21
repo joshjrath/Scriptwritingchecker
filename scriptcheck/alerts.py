@@ -214,3 +214,10 @@ def format_digest(alerts: list[Alert]) -> str:
     if len(alerts) == 1:
         return alerts[0].line()
     return "**Script board update**\n" + "\n".join(f"- {a.line()}" for a in alerts)
+
+
+def should_mention(alerts: Iterable[Alert], mention_kinds: Iterable[str]) -> bool:
+    """True if any alert in the batch is of a kind that pings you."""
+
+    wanted = set(mention_kinds or [])
+    return any(a.kind in wanted for a in alerts)

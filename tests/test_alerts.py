@@ -175,5 +175,54 @@ class TestDigest(unittest.TestCase):
         self.assertEqual(format_digest([]), "")
 
 
+class TestMentions(unittest.TestCase):
+    def test_overdue_pings_by_default(self):
+        from scriptcheck.alerts import Alert, should_mention
+        from scriptcheck.config import Config
+
+        kinds = Config().mention_kinds
+        self.assertTrue(should_mention([Alert(OVERDUE, "1", "A", "late")], kinds))
+        self.assertFalse(should_mention([Alert("due_in", "1", "A", "soon")], kinds))
+        self.assertFalse(should_mention([Alert(OVERDUE, "1", "A", "late")], []))
+
+    def test_payload_pings_only_the_named_users(self):
+        from scriptcheck.notify import mention_payload
+
+        prefix, allowed = mention_payload(["111", "not-an-id", "", " 111 "])
+        self.assertEqual(prefix, "<@111>")
+        self.assertEqual(allowed, {"parse": [], "users": ["111"]})
+        self.assertEqual(mention_payload([]), ("", {"parse": [], "users": []}))
+
+    def test_webhook_prefixes_the_first_message_only(self):
+        from unittest import mock
+        import json as _json
+        from scriptcheck import notify
+
+        bodies = []
+
+        class Response:
+            status = 204
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                return False
+
+        def fake_urlopen(request, timeout=0):
+            bodies.append(_json.loads(request.data))
+            return Response()
+
+        text = "\n".join("x" * 100 for _ in range(40))
+        with mock.patch.object(notify.urllib.request, "urlopen", fake_urlopen):
+            notify.send_webhook("https://hook", text, mention_user_ids=["111"])
+            notify.send_webhook("https://hook", "quiet")
+        self.assertGreater(len(bodies), 2)
+        self.assertTrue(bodies[0]["content"].startswith("<@111>\n"))
+        self.assertNotIn("<@111>", bodies[1]["content"])
+        self.assertEqual(bodies[0]["allowed_mentions"]["users"], ["111"])
+        self.assertEqual(bodies[-1]["allowed_mentions"], {"parse": []})
+
+
 if __name__ == "__main__":
     unittest.main()

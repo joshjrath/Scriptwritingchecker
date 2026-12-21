@@ -27,15 +27,43 @@ def chunk(text: str, limit: int = MAX_LEN) -> list[str]:
     return [c for c in chunks if c.strip()]
 
 
-def send_webhook(url: str, content: str, username: str = "Script Check") -> int:
-    """Post ``content`` to a Discord webhook. Returns the number of messages."""
+def mention_payload(user_ids) -> tuple[str, dict]:
+    """The ``<@id>`` prefix and the allowed_mentions that make it ping.
+
+    Discord only pings the users named in ``allowed_mentions.users``, so
+    nothing else in a message (a role or @everyone quoted from a brief) can.
+    """
+
+    ids = list(dict.fromkeys(
+        str(u).strip() for u in (user_ids or []) if str(u).strip().isdigit()
+    ))
+    prefix = " ".join(f"<@{u}>" for u in ids)
+    return prefix, {"parse": [], "users": ids[:100]}
+
+
+def send_webhook(
+    url: str,
+    content: str,
+    username: str = "Script Check",
+    mention_user_ids=None,
+) -> int:
+    """Post ``content`` to a Discord webhook. Returns the number of messages.
+
+    With ``mention_user_ids``, the first message opens with a ping to them.
+    Without, nobody is pinged, whatever the text says.
+    """
 
     if not url:
         raise ValueError("No webhook URL configured.")
+    prefix, allowed = mention_payload(mention_user_ids)
+    if prefix:
+        content = f"{prefix}\n{content}"
+    else:
+        allowed = {"parse": []}
     sent = 0
     for part in chunk(content):
         payload = json.dumps(
-            {"content": part, "username": username, "allowed_mentions": {"parse": []}}
+            {"content": part, "username": username, "allowed_mentions": allowed}
         ).encode()
         request = urllib.request.Request(
             url,
