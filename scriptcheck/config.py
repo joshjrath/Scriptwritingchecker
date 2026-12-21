@@ -144,6 +144,9 @@ class Config:
             "needs_review",
         ]
     )
+    #: Alert kinds that also @mention you (my_user_ids), so they reach your
+    #: phone as a ping rather than a quiet message. Empty means never ping.
+    mention_kinds: list[str] = field(default_factory=lambda: ["overdue"])
 
     @property
     def assume_time_obj(self) -> time:

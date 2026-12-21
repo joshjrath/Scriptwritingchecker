@@ -16,7 +16,7 @@ import os
 from datetime import datetime, timezone
 from typing import Optional
 
-from .alerts import AlertTracker, format_digest
+from .alerts import AlertTracker, format_digest, should_mention
 from .audit import render_audit, render_explain
 from .overrides import clear_delivery, clear_written, record_delivery, record_written
 from .config import Config
@@ -234,6 +234,13 @@ class LiveBoard:
         log.info("alerting: %s", body.replace("\n", " | ")[:200])
         if not url:
             return
+        from .notify import mention_payload
+
+        allowed = {"parse": []}
+        if should_mention(alerts, self.config.mention_kinds):
+            prefix, mentions = mention_payload(self.config.my_user_ids)
+            if prefix:
+                body, allowed = f"{prefix}\n{body}", mentions
         try:
             async with self.aiohttp.ClientSession() as session:
                 await session.post(
@@ -241,7 +248,7 @@ class LiveBoard:
                     json={
                         "content": body[:1900],
                         "username": "Script Check",
-                        "allowed_mentions": {"parse": []},
+                        "allowed_mentions": allowed,
                     },
                     timeout=self.aiohttp.ClientTimeout(total=20),
                 )

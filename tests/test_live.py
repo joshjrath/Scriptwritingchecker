@@ -160,6 +160,49 @@ if __name__ == "__main__":
     unittest.main()
 
 
+class TestAlertMentions(unittest.IsolatedAsyncioTestCase):
+    """What the daemon actually posts to the webhook."""
+
+    async def asyncSetUp(self):
+        from aiohttp import web
+
+        self.posts = []
+
+        async def hook(request):
+            self.posts.append(await request.json())
+            return web.Response(status=204)
+
+        app = web.Application()
+        app.router.add_post("/hook", hook)
+        self.hook = TestServer(app)
+        await self.hook.start_server()
+        config = Config(
+            my_user_ids=["111111111111111111"],
+            overrides_file="/nonexistent-overrides.json",
+            webhook_url=str(self.hook.make_url("/hook")),
+        )
+        self.board = LiveBoard(config, token="x", host="127.0.0.1", port=0)
+
+    async def asyncTearDown(self):
+        await self.hook.close()
+
+    async def test_overdue_pings_you(self):
+        from scriptcheck.alerts import OVERDUE, Alert
+
+        await self.board.send_alerts([Alert(OVERDUE, "1", "A Script", "late")])
+        post = self.posts[0]
+        self.assertTrue(post["content"].startswith("<@111111111111111111>\n"))
+        self.assertEqual(post["allowed_mentions"]["users"], ["111111111111111111"])
+
+    async def test_other_alerts_stay_quiet(self):
+        from scriptcheck.alerts import DUE_IN, Alert
+
+        await self.board.send_alerts([Alert(DUE_IN, "1", "A Script", "soon")])
+        post = self.posts[0]
+        self.assertNotIn("<@", post["content"])
+        self.assertEqual(post["allowed_mentions"], {"parse": []})
+
+
 class TestAccessToken(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         config = Config(
