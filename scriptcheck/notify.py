@@ -30,12 +30,19 @@ def chunk(text: str, limit: int = MAX_LEN) -> list[str]:
 
 
 def mention_payload(user_ids) -> tuple[str, dict]:
-    """The ``<@id>`` prefix and the allowed_mentions that make it ping.
+    """The ping prefix and the allowed_mentions that make it ping.
 
-    Discord only pings the users named in ``allowed_mentions.users``, so
-    nothing else in a message (a role or @everyone quoted from a brief) can.
+    ``user_ids`` is a list of user IDs, or ``"everyone"`` / ``"here"`` to
+    ping the whole channel. With IDs, Discord only pings the users named in
+    ``allowed_mentions.users``, so nothing else in a message (a role or
+    @everyone quoted from a brief) can.
     """
 
+    if isinstance(user_ids, str):
+        target = user_ids.strip().lower().lstrip("@")
+        if target in ("everyone", "here"):
+            return f"@{target}", {"parse": ["everyone"]}
+        user_ids = [user_ids]
     ids = list(dict.fromkeys(
         str(u).strip() for u in (user_ids or []) if str(u).strip().isdigit()
     ))

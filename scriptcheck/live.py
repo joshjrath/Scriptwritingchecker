@@ -238,7 +238,7 @@ class LiveBoard:
         from .notify import build_payloads, encode_multipart, without_files
 
         ping = (
-            self.config.my_user_ids
+            self.config.mention_target
             if should_mention(alerts, self.config.mention_kinds)
             else None
         )

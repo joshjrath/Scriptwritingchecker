@@ -41,6 +41,7 @@
   "mention_kinds": [
     "overdue"
   ],
+  "mention": "everyone",
   "resync_minutes": 15,
   "serve_port": 8080
 }

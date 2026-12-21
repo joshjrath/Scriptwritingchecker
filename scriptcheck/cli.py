@@ -84,6 +84,7 @@ def cmd_init(args) -> int:
         "mention_kinds": [
                 "overdue"
         ],
+        "mention": "everyone",
         "resync_minutes": 15,
         "serve_port": 8080
     }
@@ -277,7 +278,7 @@ def cmd_notify(args) -> int:
     from .models import Status
 
     ping = (
-        config.my_user_ids
+        config.mention_target
         if "overdue" in config.mention_kinds
         and any(a.status is Status.OVERDUE for a in items)
         else None

@@ -200,10 +200,19 @@ class TestAlertMentions(unittest.IsolatedAsyncioTestCase):
 
         await self.board.send_alerts([Alert(OVERDUE, "1", "A Script", "late")])
         post = self.posts[0]
-        self.assertEqual(post["content"], "<@111111111111111111>")
-        self.assertEqual(post["allowed_mentions"]["users"], ["111111111111111111"])
+        self.assertEqual(post["content"], "@everyone")
+        self.assertEqual(post["allowed_mentions"], {"parse": ["everyone"]})
         self.assertEqual(post["embeds"][0]["author"]["name"], "Deadline missed")
         self.assertEqual(post["embeds"][0]["title"], "A Script")
+
+    async def test_mention_me_pings_only_you(self):
+        from scriptcheck.alerts import OVERDUE, Alert
+
+        self.board.config.mention = "me"
+        await self.board.send_alerts([Alert(OVERDUE, "1", "A Script", "late")])
+        post = self.posts[0]
+        self.assertEqual(post["content"], "<@111111111111111111>")
+        self.assertEqual(post["allowed_mentions"]["users"], ["111111111111111111"])
 
     async def test_the_alert_carries_its_countdown_card(self):
         from scriptcheck.alerts import OVERDUE, Alert
@@ -218,7 +227,7 @@ class TestAlertMentions(unittest.IsolatedAsyncioTestCase):
         self.refuse_pictures = True
         await self.board.send_alerts([Alert(OVERDUE, "1", "A Script", "late")])
         self.assertEqual(len(self.posts), 1)
-        self.assertEqual(self.posts[0]["content"], "<@111111111111111111>")
+        self.assertEqual(self.posts[0]["content"], "@everyone")
         self.assertNotIn("image", self.posts[0]["embeds"][0])
 
     async def test_other_alerts_stay_quiet(self):
