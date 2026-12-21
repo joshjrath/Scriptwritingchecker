@@ -355,8 +355,21 @@ class TestBatchCopy(unittest.TestCase):
     def setUpClass(cls):
         cls.html = _html(can_edit=True)
 
-    def test_only_rows_with_a_brief_get_a_checkbox(self):
-        self.assertIn("item.brief_text ? pickBox(item, titleOf(item))", self.html)
+    def test_a_brief_or_the_owners_board_gets_a_checkbox(self):
+        self.assertIn("pickable(item) ? pickBox(item, titleOf(item))", self.html)
+        self.assertIn("return !!item.brief_text || canEdit();", _block(self.html, "pickable"))
+
+    def test_the_batch_bar_can_mark_delivered_and_archive(self):
+        bar = _block(self.html, "renderBatchBar")
+        self.assertIn('path: "mark"', bar)
+        self.assertIn('path: "archive"', bar)
+        self.assertIn("thread_ids: undelivered", bar)
+        self.assertIn("if (!canEdit()) return;", bar)
+
+    def test_archived_scripts_can_be_restored(self):
+        archived = _block(self.html, "renderArchived")
+        self.assertIn("undo: true", archived)
+        self.assertIn("if (!items.length || !canEdit()) return;", archived)
 
     def test_briefs_are_joined_in_board_order(self):
         text = _block(self.html, "batchText")

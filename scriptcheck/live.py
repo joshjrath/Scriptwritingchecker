@@ -18,7 +18,14 @@ from typing import Optional
 
 from .alerts import AlertTracker, format_digest, should_mention
 from .audit import render_audit, render_explain
-from .overrides import clear_delivery, clear_written, record_delivery, record_written
+from .engine import is_scrapped
+from .overrides import (
+    clear_delivery,
+    clear_written,
+    record_delivery,
+    record_written,
+    set_archived,
+)
 from .config import Config
 from .dashboard import render_dashboard
 from .models import Attachment, Author, Message, Thread
@@ -298,12 +305,14 @@ class LiveBoard:
     # --- HTTP ---------------------------------------------------------------
 
     async def handle_index(self, request):
+        owner = request.get("role", "owner") == "owner"
         html = render_dashboard(
             self.state.assignments(),
             self.config,
             fetched_at=self.state.last_sync.isoformat() if self.state.last_sync else "",
             live=True,
-            can_edit=request.get("role", "owner") == "owner",
+            can_edit=owner,
+            archived=self.state.archived() if owner else None,
         )
         return self.web.Response(
             text=html,
@@ -365,37 +374,24 @@ class LiveBoard:
         it is written to the overrides file where it survives a restart.
         """
 
-        try:
-            body = await request.json()
-        except Exception:
-            return self.web.json_response({"error": "expected JSON"}, status=400)
-
-        thread_id = str(body.get("thread_id") or "").strip()
-        if not thread_id:
-            return self.web.json_response({"error": "thread_id is required"}, status=400)
-        if not self.state.knows(thread_id):
-            return self.web.json_response({"error": "unknown thread"}, status=404)
+        body, ids, refused = await self._read_targets(request)
+        if refused:
+            return refused
 
         undo = bool(body.get("undo"))
-        link = str(body.get("link") or "").strip()
+        link = str(body.get("link") or "").strip() if len(ids) == 1 else ""
         try:
-            if undo:
-                clear_delivery(self.config.overrides_file, thread_id)
-            else:
-                record_delivery(
-                    self.config.overrides_file,
-                    thread_id,
-                    links=[link] if link else None,
-                )
+            for thread_id in ids:
+                if undo:
+                    clear_delivery(self.config.overrides_file, thread_id)
+                else:
+                    record_delivery(
+                        self.config.overrides_file,
+                        thread_id,
+                        links=[link] if link else None,
+                    )
         except OSError as exc:
-            log.exception("could not write overrides")
-            return self.web.json_response(
-                {
-                    "error": f"could not save: {exc}. The board needs a writable "
-                    "path for overrides_file - on Railway that means a volume."
-                },
-                status=500,
-            )
+            return self._save_failed(exc)
 
         self.state.reload_overrides()
         await self.publish()
@@ -403,7 +399,79 @@ class LiveBoard:
         # Hand the caller the new board. The push above updates every *other*
         # open page; this makes the clicking one correct even where the event
         # stream is blocked or buffered by a proxy.
-        return self._board_reply(request, thread_id, undo)
+        return self._board_reply(request, ids, undo)
+
+    async def handle_archive(self, request):
+        """Archive scrapped scripts from the board, or bring them back.
+
+        Takes ``thread_id`` or ``thread_ids``. Archived scripts leave the
+        board, the digest and every alert; the owner's board lists them so
+        one can be restored.
+        """
+
+        body, ids, refused = await self._read_targets(request)
+        if refused:
+            return refused
+
+        undo = bool(body.get("undo"))
+        try:
+            if undo:
+                # Forget the board's archive; one typed in the thread needs an
+                # explicit "not archived" to be outvoted.
+                typed = [i for i in ids if is_scrapped(self.state.get(i))]
+                plain = [i for i in ids if i not in typed]
+                if plain:
+                    set_archived(self.config.overrides_file, plain, None)
+                if typed:
+                    set_archived(self.config.overrides_file, typed, False)
+            else:
+                set_archived(self.config.overrides_file, ids, True)
+        except OSError as exc:
+            return self._save_failed(exc)
+
+        self.state.reload_overrides()
+        await self.publish()
+        return self._board_reply(request, ids, undo)
+
+    #: The most scripts one batch request may touch.
+    MAX_BATCH = 500
+
+    async def _read_targets(self, request):
+        """(body, thread IDs, None), or (None, None, an error response)."""
+
+        web = self.web
+        try:
+            body = await request.json()
+        except Exception:
+            return None, None, web.json_response({"error": "expected JSON"}, status=400)
+        if not isinstance(body, dict):
+            return None, None, web.json_response({"error": "expected JSON"}, status=400)
+
+        raw = body.get("thread_ids")
+        if raw is None:
+            raw = [body.get("thread_id")]
+        if not isinstance(raw, list) or len(raw) > self.MAX_BATCH:
+            return None, None, web.json_response(
+                {"error": f"thread_ids must be a list of at most {self.MAX_BATCH}"},
+                status=400,
+            )
+        ids = list(dict.fromkeys(str(i or "").strip() for i in raw))
+        ids = [i for i in ids if i]
+        if not ids:
+            return None, None, web.json_response({"error": "thread_id is required"}, status=400)
+        if not all(self.state.knows(i) for i in ids):
+            return None, None, web.json_response({"error": "unknown thread"}, status=404)
+        return body, ids, None
+
+    def _save_failed(self, exc):
+        log.exception("could not write overrides")
+        return self.web.json_response(
+            {
+                "error": f"could not save: {exc}. The board needs a writable "
+                "path for overrides_file - on Railway that means a volume."
+            },
+            status=500,
+        )
 
     async def handle_written(self, request):
         """Mark a script written but not yet sent, or undo it.
@@ -459,7 +527,7 @@ class LiveBoard:
         board = request.query.get("view") == "board"
         return owner, board
 
-    def _board_reply(self, request, thread_id: str, undo: bool):
+    def _board_reply(self, request, thread_ids, undo: bool):
         # Hand the caller the new board. The push above updates every *other*
         # open page; this makes the clicking one correct even where the event
         # stream is blocked or buffered by a proxy. Only the board's own page
@@ -468,8 +536,16 @@ class LiveBoard:
         board = self.state.payload()
         board["can_edit"] = owner
         board = for_audience(board, owner=owner, board=True)
+        if isinstance(thread_ids, str):
+            thread_ids = [thread_ids]
         return self.web.json_response(
-            {"ok": True, "thread_id": thread_id, "undo": undo, "board": board}
+            {
+                "ok": True,
+                "thread_id": thread_ids[0],
+                "thread_ids": list(thread_ids),
+                "undo": undo,
+                "board": board,
+            }
         )
 
     async def handle_favicon(self, request):
@@ -585,6 +661,7 @@ class LiveBoard:
         app.router.add_get("/report.json", self.handle_report)
         app.router.add_post("/mark", self.handle_mark)
         app.router.add_post("/written", self.handle_written)
+        app.router.add_post("/archive", self.handle_archive)
         app.router.add_get("/audit", self.handle_audit)
         app.router.add_get("/explain", self.handle_explain)
         app.router.add_get("/events", self.handle_events)

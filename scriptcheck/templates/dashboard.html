@@ -3,7 +3,8 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
 <style>
   /* One list, grouped by what you owe. Each script is a row you can open
-     for its brief, and briefs can be ticked and copied in a batch. */
+     for its brief, and scripts can be ticked to copy their briefs, mark
+     them delivered or archive them in a batch. */
   :root {
     color-scheme: dark;
     --bg: #0b0b0d;
@@ -275,6 +276,20 @@
   .batchbar .go svg { width: 16px; height: 16px; }
   .batchbar .go.done { background: var(--ok); color: #06210f; }
   .batchbar .go.failed { background: var(--critical); }
+  .batchbar .markbtn { height: 36px; border-radius: 11px; font-size: 13px; white-space: nowrap; }
+  .batchbar .marks { flex-wrap: nowrap; }
+  .batchbar .markbtn:not(.primary) { border-color: #3a3a42; color: var(--text); }
+  .batchbar .markerr { max-width: 220px; }
+
+  /* ---------- archived ---------- */
+  .group.archived { --tone: var(--muted); }
+  .arow {
+    display: flex; align-items: center; gap: 12px; padding: 10px 16px;
+    border-top: 1px solid var(--line-soft); color: var(--dim);
+  }
+  .arow:first-child { border-top: 0; }
+  .arow .atitle { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .arow .slot { color: var(--muted); font-family: var(--mono); font-size: 12px; }
 
   footer { color: var(--muted); font-size: 12px; margin-top: 40px; line-height: 1.6; }
   footer code { color: var(--accent); font-family: var(--mono); }
@@ -288,6 +303,9 @@
     .freshness { display: none; }
     .batchbar { padding-left: 14px; gap: 8px; }
     .batchbar .n .more { display: none; }
+    .batchbar { flex-wrap: wrap; justify-content: center; padding: 8px; width: calc(100vw - 24px); }
+    .batchbar .marks { flex-wrap: wrap; justify-content: center; }
+    .batchbar .go, .batchbar .markbtn { height: 34px; padding: 0 11px; font-size: 12.5px; }
   }
 
   @media (prefers-reduced-motion: reduce) {
@@ -354,6 +372,7 @@
 <div class="batchbar" id="batchbar" role="region" aria-label="Selected briefs" hidden>
   <span class="n" id="batch-n"></span>
   <button class="go" id="batch-copy" type="button"></button>
+  <span class="marks" id="batch-acts"></span>
   <button class="ghost" id="batch-clear" type="button">Clear</button>
 </div>
 
@@ -693,6 +712,31 @@
     return (item.overridden || []).indexOf("delivered_at") !== -1;
   }
 
+  /* The owner's live board, which can save marks. */
+  function canEdit() {
+    return !!DATA.live && DATA.can_edit !== false;
+  }
+
+  /* Anything can be ticked on the owner's board, for the batch actions;
+     elsewhere only a brief, for copying. */
+  function pickable(item) {
+    return !!item.brief_text || canEdit();
+  }
+
+  function archiveButton(item) {
+    if (!canEdit()) return null;
+    var wrap = el("span", "marks");
+    wrap.appendChild(markControl(wrap, {
+      cls: "markbtn",
+      label: "Archive",
+      busy: "Archiving…",
+      title: "Scrapped? Hide it from the board, the digest and every reminder",
+      path: "archive",
+      body: { thread_id: item.thread_id }
+    }));
+    return wrap;
+  }
+
   function markButton(item) {
     if (!DATA.live) return null;
     if (DATA.can_edit === false) return null;   // read-only share link
@@ -758,6 +802,7 @@
           if (!response.ok) {
             throw new Error((body.error || text || "no response") + " (HTTP " + response.status + ")");
           }
+          if (spec.after) spec.after();
           if (body.board) applyBoard(body.board); else refresh();
         })
         .catch(function (err) {
@@ -912,7 +957,7 @@
 
   function prunePicked() {
     var alive = Object.create(null);
-    active().forEach(function (i) { if (i.brief_text) alive[i.thread_id] = true; });
+    active().forEach(function (i) { if (pickable(i)) alive[i.thread_id] = true; });
     Object.keys(state.picked).forEach(function (id) { if (!alive[id]) delete state.picked[id]; });
   }
 
@@ -926,12 +971,93 @@
     var n = document.getElementById("batch-n");
     n.textContent = String(picked.length);
     n.appendChild(el("span", "more", " selected"));
+    var briefs = picked.filter(function (i) { return i.brief_text; }).length;
     var old = document.getElementById("batch-copy");
-    var go = copyControl("go", "Copy " + plural(picked.length, "brief"),
+    var go = copyControl("go", "Copy " + plural(briefs, "brief"),
       function () { return batchText(pickedItems()); },
-      plural(picked.length, "brief") + " copied");
+      plural(briefs, "brief") + " copied");
     go.id = "batch-copy";
+    go.hidden = !briefs;
     old.parentNode.replaceChild(go, old);
+
+    var acts = document.getElementById("batch-acts");
+    acts.textContent = "";
+    if (!canEdit()) return;
+    var ids = picked.map(function (i) { return i.thread_id; });
+    var undelivered = picked.filter(function (i) { return !isDelivered(i); })
+      .map(function (i) { return i.thread_id; });
+    function clearPicked() { state.picked = Object.create(null); }
+
+    if (undelivered.length) {
+      acts.appendChild(markControl(acts, {
+        cls: "markbtn primary",
+        label: "Mark " + undelivered.length + " delivered",
+        busy: "Saving…",
+        path: "mark",
+        body: { thread_ids: undelivered },
+        after: clearPicked
+      }));
+    }
+    acts.appendChild(markControl(acts, {
+      cls: "markbtn",
+      label: "Archive " + ids.length,
+      busy: "Archiving…",
+      title: "Scrapped? Hide them from the board, the digest and every reminder",
+      path: "archive",
+      body: { thread_ids: ids },
+      after: clearPicked
+    }));
+  }
+
+  /* ---------- archived ---------- */
+
+  /* Scrapped scripts, out of the way at the bottom, so one archived by
+     mistake is a click from coming back. Only the owner's board has them. */
+  function renderArchived(host) {
+    var items = (DATA.archived || []);
+    if (!items.length || !canEdit()) return;
+
+    var section = el("section", "group archived");
+    section.id = "group-archived";
+    var head = el("div", "ghead");
+    head.appendChild(el("span", "gdot"));
+    head.appendChild(el("h2", null, "Archived"));
+    var open = !!state.archivedOpen;
+    var fold = el("button", "mini collapse", open ? "Hide" : "Show");
+    fold.type = "button";
+    fold.setAttribute("aria-expanded", open ? "true" : "false");
+    fold.setAttribute("aria-controls", "group-archived-list");
+    fold.insertBefore(svgIcon("chev"), fold.firstChild);
+    fold.addEventListener("click", function () {
+      state.archivedOpen = !state.archivedOpen;
+      renderGroups(new Date());
+    });
+    head.appendChild(fold);
+    head.appendChild(el("span", "gcount", String(items.length)));
+    section.appendChild(head);
+
+    if (open) {
+      var list = el("div", "glist");
+      list.id = "group-archived-list";
+      items.forEach(function (item) {
+        var row = el("div", "arow");
+        if (item.slot) row.appendChild(el("span", "slot", item.slot));
+        row.appendChild(el("span", "atitle", item.title || item.thread_name || "Untitled"));
+        var wrap = el("span", "marks");
+        wrap.appendChild(markControl(wrap, {
+          cls: "markbtn",
+          label: "Restore",
+          busy: "Restoring…",
+          title: "Put it back on the board",
+          path: "archive",
+          body: { thread_id: item.thread_id, undo: true }
+        }));
+        row.appendChild(wrap);
+        list.appendChild(row);
+      });
+      section.appendChild(list);
+    }
+    host.appendChild(section);
   }
 
   /* ---------- rows ---------- */
@@ -1047,6 +1173,8 @@
     if (item.brief_text) actions.appendChild(copyButton(item));
     var marks = markButton(item);
     if (marks) actions.appendChild(marks);
+    var archive = archiveButton(item);
+    if (archive) actions.appendChild(archive);
     if (actions.childNodes.length) panel.appendChild(actions);
 
     if (item.brief_text) {
@@ -1063,7 +1191,7 @@
     var box = el("input", "pick");
     box.type = "checkbox";
     box.checked = !!state.picked[item.thread_id];
-    box.setAttribute("aria-label", "Select brief: " + label);
+    box.setAttribute("aria-label", "Select: " + label);
     box.addEventListener("click", function (e) { e.stopPropagation(); });
     box.addEventListener("change", function () {
       if (box.checked) state.picked[item.thread_id] = true;
@@ -1087,7 +1215,7 @@
 
     var main = el("div", "rmain");
     var lead = el("div", "lead");
-    lead.appendChild(item.brief_text ? pickBox(item, titleOf(item)) : el("span", "pick-spacer"));
+    lead.appendChild(pickable(item) ? pickBox(item, titleOf(item)) : el("span", "pick-spacer"));
     lead.appendChild(el("span", "rdot"));
     main.appendChild(lead);
 
@@ -1132,18 +1260,19 @@
 
   function groupTools(g) {
     var tools = el("div", "gtools");
+    var selectable = g.shown.filter(pickable);
     var withBrief = g.shown.filter(function (i) { return i.brief_text; });
-    if (!withBrief.length || state.folded[g.spec.key]) return tools;
+    if (!selectable.length || state.folded[g.spec.key]) return tools;
 
-    var picked = withBrief.filter(function (i) { return state.picked[i.thread_id]; }).length;
+    var picked = selectable.filter(function (i) { return state.picked[i.thread_id]; }).length;
     var all = el("input", "pick");
     all.type = "checkbox";
-    all.checked = picked === withBrief.length;
-    all.indeterminate = picked > 0 && picked < withBrief.length;
-    all.setAttribute("aria-label", "Select every brief in " + groupLabel(g.spec));
+    all.checked = picked === selectable.length;
+    all.indeterminate = picked > 0 && picked < selectable.length;
+    all.setAttribute("aria-label", "Select every script in " + groupLabel(g.spec));
     all.title = "Select all";
     all.addEventListener("change", function () {
-      withBrief.forEach(function (i) {
+      selectable.forEach(function (i) {
         if (all.checked) state.picked[i.thread_id] = true;
         else delete state.picked[i.thread_id];
       });
@@ -1151,9 +1280,11 @@
     });
     tools.appendChild(all);
 
-    tools.appendChild(copyControl("mini", "Copy " + plural(withBrief.length, "brief"),
-      function () { return batchText(withBrief); },
-      plural(withBrief.length, "brief") + " copied"));
+    if (withBrief.length) {
+      tools.appendChild(copyControl("mini", "Copy " + plural(withBrief.length, "brief"),
+        function () { return batchText(withBrief); },
+        plural(withBrief.length, "brief") + " copied"));
+    }
     return tools;
   }
 
@@ -1228,6 +1359,8 @@
         active().length ? "Nothing matches that search." : "No scripts assigned to you right now."));
       host.appendChild(empty);
     }
+
+    renderArchived(host);
 
     var expand = document.getElementById("expand-all");
     expand.hidden = !anyBrief;

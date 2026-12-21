@@ -15,7 +15,7 @@ from typing import Iterable, Optional
 from .config import Config
 from .dashboard import build_payload
 from .engine import build_assignments
-from .models import Assignment, Thread
+from .models import Assignment, Status, Thread
 from .overrides import load as load_overrides
 
 
@@ -86,6 +86,17 @@ class BoardState:
     def by_id(self, now: Optional[datetime] = None) -> dict[str, Assignment]:
         return {a.thread_id: a for a in self.assignments(now, include_all=True)}
 
+    def archived(self, now: Optional[datetime] = None) -> list[Assignment]:
+        """Your scripts that were archived, newest brief first."""
+
+        items = [
+            a
+            for a in self.assignments(now, include_all=True)
+            if a.scrapped and a.status is Status.IGNORED
+        ]
+        far = datetime.min.replace(tzinfo=timezone.utc)
+        return sorted(items, key=lambda a: a.assigned_at or far, reverse=True)
+
     def payload(self, now: Optional[datetime] = None, banner: str = "") -> dict:
         now = now or datetime.now(timezone.utc)
         data = build_payload(
@@ -94,6 +105,7 @@ class BoardState:
             now=now,
             fetched_at=self.last_sync.isoformat() if self.last_sync else "",
             banner=banner,
+            archived=self.archived(now),
         )
         data["live"] = True
         data["last_event"] = self.last_event.isoformat() if self.last_event else ""
