@@ -17,7 +17,7 @@ from .models import Assignment, Status, Submission
 #: Keys an override entry may carry.
 FIELDS = {
     "deadline", "status", "delivered_at", "links", "word_count", "note", "ignore",
-    "written_at",
+    "written_at", "archived",
 }
 
 
@@ -114,6 +114,30 @@ def record_written(
     entry = dict(table.get(str(thread_id)) or {})
     entry["written_at"] = (when or datetime.now(timezone.utc)).isoformat()
     table[str(thread_id)] = entry
+    save(path, table)
+    return table
+
+
+def set_archived(
+    path: str | Path, thread_ids: list[str], archived: Optional[bool]
+) -> dict:
+    """Archive (True), force back (False) or forget (None) several scripts.
+
+    ``archived`` beats an "archive" typed in the thread, so the board can
+    bring back a script that was archived from Discord.
+    """
+
+    table = load(path)
+    for thread_id in thread_ids:
+        entry = dict(table.get(str(thread_id)) or {})
+        if archived is None:
+            entry.pop("archived", None)
+        else:
+            entry["archived"] = bool(archived)
+        if entry:
+            table[str(thread_id)] = entry
+        else:
+            table.pop(str(thread_id), None)
     save(path, table)
     return table
 

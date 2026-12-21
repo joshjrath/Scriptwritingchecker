@@ -135,7 +135,12 @@ def _without_title_line(body: str, thread_name: str) -> str:
         line for line in (body or "").splitlines() if line.strip() != name
     )
 
-def build_assignment(thread: Thread, config: Config, now: Optional[datetime] = None) -> Assignment:
+def build_assignment(
+    thread: Thread,
+    config: Config,
+    now: Optional[datetime] = None,
+    scrapped: Optional[bool] = None,
+) -> Assignment:
     now = now or datetime.now(timezone.utc)
     title_info = parse_thread_title(thread.name, date_order=config.date_order)
 
@@ -150,7 +155,7 @@ def build_assignment(thread: Thread, config: Config, now: Optional[datetime] = N
         title=title_info.title,
         tags=list(thread.tags),
         archived=thread.archived,
-        scrapped=is_scrapped(thread),
+        scrapped=is_scrapped(thread) if scrapped is None else bool(scrapped),
     )
 
     opening = thread.opening_post
@@ -340,13 +345,13 @@ def build_assignment(thread: Thread, config: Config, now: Optional[datetime] = N
 def _status_for(
     assignment: Assignment, mine: Optional[bool], config: Config, now: datetime
 ) -> Status:
-    if assignment.scrapped:
-        return Status.IGNORED
     tags_lower = {t.strip().lower() for t in assignment.tags}
     if tags_lower & {t.strip().lower() for t in config.ignore_tags}:
         return Status.IGNORED
     if mine is False:
         return Status.NOT_MINE
+    if assignment.scrapped:
+        return Status.IGNORED
 
     first = assignment.first_submission
     if first:
@@ -466,8 +471,13 @@ def build_assignments(
 
     items = []
     for thread in threads:
-        assignment = build_assignment(thread, config, now)
         entry = table.get(str(thread.id))
+        assignment = build_assignment(
+            thread,
+            config,
+            now,
+            scrapped=entry.get("archived") if entry and "archived" in entry else None,
+        )
         if entry:
             overrides_mod.apply(assignment, entry)
             # A corrected deadline or delivery has to re-decide the verdict,

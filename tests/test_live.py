@@ -432,6 +432,88 @@ class TestMarkDelivered(unittest.IsolatedAsyncioTestCase):
             await client.close()
 
 
+class TestBatchAndArchive(unittest.IsolatedAsyncioTestCase):
+    """Several scripts at once, and scrapping one from the board."""
+
+    async def asyncSetUp(self):
+        import tempfile
+
+        self.overrides = Path(tempfile.mkdtemp()) / "overrides.json"
+        config = Config(
+            my_user_ids=["111111111111111111"],
+            my_roles=["SCRIPT"],
+            display_timezone="America/New_York",
+            overrides_file=str(self.overrides),
+        )
+        self.board = LiveBoard(config, token="x", host="127.0.0.1", port=0)
+        self.board.state.replace_all(load_threads(FIXTURE))
+        self.client = TestClient(TestServer(self.board.build_app()))
+        await self.client.start_server()
+
+    async def asyncTearDown(self):
+        await self.client.close()
+
+    def status_of(self, thread_id):
+        return self.board.state.by_id(NOW)[thread_id].status
+
+    def board_ids(self, payload):
+        return {a["thread_id"] for a in payload["assignments"]}
+
+    async def test_marking_several_delivered_at_once(self):
+        response = await self.client.post("/mark", json={"thread_ids": ["1001", "1003"]})
+        self.assertEqual(response.status, 200)
+        self.assertEqual((await response.json())["thread_ids"], ["1001", "1003"])
+        for thread_id in ("1001", "1003"):
+            self.assertTrue(self.status_of(thread_id).is_submitted)
+
+    async def test_one_unknown_id_marks_nothing(self):
+        response = await self.client.post("/mark", json={"thread_ids": ["1003", "nope"]})
+        self.assertEqual(response.status, 404)
+        self.assertEqual(self.status_of("1003"), Status.OVERDUE)
+
+    async def test_thread_ids_must_be_a_list(self):
+        response = await self.client.post("/mark", json={"thread_ids": "1003"})
+        self.assertEqual(response.status, 400)
+
+    async def test_archiving_takes_it_off_the_board_and_lists_it(self):
+        response = await self.client.post("/archive", json={"thread_ids": ["1001", "1003"]})
+        self.assertEqual(response.status, 200)
+        board = (await response.json())["board"]
+        self.assertNotIn("1003", self.board_ids(board))
+        self.assertEqual({a["thread_id"] for a in board["archived"]}, {"1001", "1003"})
+        self.assertEqual(self.status_of("1003"), Status.IGNORED)
+        self.assertTrue(json.loads(self.overrides.read_text())["1003"]["archived"])
+
+    async def test_restoring_brings_it_back(self):
+        await self.client.post("/archive", json={"thread_id": "1003"})
+        response = await self.client.post("/archive", json={"thread_id": "1003", "undo": True})
+        board = (await response.json())["board"]
+        self.assertIn("1003", self.board_ids(board))
+        self.assertEqual(board["archived"], [])
+        self.assertFalse(self.overrides.exists() and "1003" in json.loads(self.overrides.read_text()))
+
+    async def test_restoring_outvotes_an_archive_typed_in_discord(self):
+        from copy import deepcopy
+
+        from scriptcheck.models import Message
+
+        thread = deepcopy(self.board.state.get("1003"))
+        thread.messages.append(Message(id="99", content="archive", created_at=NOW))
+        self.board.state.upsert(thread)
+        self.assertEqual(self.status_of("1003"), Status.IGNORED)
+
+        await self.client.post("/archive", json={"thread_id": "1003", "undo": True})
+        self.assertEqual(self.status_of("1003"), Status.OVERDUE)
+        self.assertFalse(json.loads(self.overrides.read_text())["1003"]["archived"])
+
+    async def test_a_viewer_never_sees_the_archive(self):
+        await self.client.post("/archive", json={"thread_id": "1003"})
+        payload = await (await self.client.get("/report.json")).json()
+        self.assertEqual(payload["archived"], [])  # a feed reader, not the board
+        board = await (await self.client.get("/report.json?view=board")).json()
+        self.assertEqual([a["thread_id"] for a in board["archived"]], ["1003"])
+
+
 class TestShareLink(unittest.IsolatedAsyncioTestCase):
     """A view token lets the team look without touching anything."""
 

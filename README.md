@@ -470,6 +470,16 @@ reminder, as if it were deleted. `scrapped` works too. Changed your mind? Type
 `unarchive` and it comes back. It has to be the whole message, so "check the
 archive" does nothing.
 
+On your own board link you can do it with a click instead: open a script and
+press **Archive**. Archived scripts sit in a folded **Archived** list at the
+bottom of the board, each with a **Restore** button.
+
+### Working on several scripts at once
+
+On your own board link, every script has a checkbox. Tick a few and a bar at
+the bottom lets you **Copy briefs**, **Mark delivered** or **Archive** them all
+in one go. Viewers' links don't get the buttons.
+
 ### Pinging you when a deadline is missed
 
 Alerts are quiet messages by default. An **overdue** alert is the exception: it

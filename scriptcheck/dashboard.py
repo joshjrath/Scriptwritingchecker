@@ -51,6 +51,7 @@ def build_payload(
     redact_links: bool = False,
     live: bool = False,
     can_edit: bool = True,
+    archived: Optional[Iterable[Assignment]] = None,
 ) -> dict:
     now = now or datetime.now(timezone.utc)
     rows = []
@@ -81,7 +82,25 @@ def build_payload(
         "live": live,
         "can_edit": can_edit,
         "assignments": rows,
+        # Scrapped scripts, listed only so the owner can bring one back.
+        "archived": archived_rows(archived or []) if can_edit else [],
     }
+
+
+def archived_rows(items: Iterable[Assignment]) -> list[dict]:
+    """Just enough of each archived script to recognise it and restore it."""
+
+    return [
+        {
+            "thread_id": a.thread_id,
+            "thread_name": a.thread_name,
+            "title": a.title,
+            "slot": a.slot,
+            "project": a.project,
+            "deadline": a.deadline.isoformat() if a.deadline else None,
+        }
+        for a in items
+    ]
 
 
 #: Fields a read-only viewer never receives. /audit and /explain are
@@ -110,6 +129,8 @@ def for_audience(payload: dict, *, owner: bool, board: bool = True) -> dict:
     if not board:
         drop.update(BOARD_ONLY_FIELDS)
     out = dict(payload)
+    if not (owner and board):
+        out["archived"] = []
     out["assignments"] = [
         {key: value for key, value in row.items() if key not in drop}
         for row in payload.get("assignments", [])
@@ -127,9 +148,11 @@ def render_dashboard(
     fragment: bool = False,
     live: bool = False,
     can_edit: bool = True,
+    archived: Optional[Iterable[Assignment]] = None,
 ) -> str:
     payload = build_payload(
-        assignments, config, now, fetched_at, banner, redact_links, live, can_edit
+        assignments, config, now, fetched_at, banner, redact_links, live, can_edit,
+        archived=archived,
     )
     data = json.dumps(payload, ensure_ascii=False)
     # </script> inside embedded JSON would close the tag early.
