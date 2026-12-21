@@ -465,17 +465,20 @@ week are left off, since the board already has them. Set `board_url` (or
 ### Pinging you when a deadline is missed
 
 Alerts are quiet messages by default. An **overdue** alert is the exception: it
-opens with an `@mention` of you (your `my_user_ids`), so a missed deadline
-reaches your phone as a ping instead of sitting unread in the channel. The
-twice-daily `notify` digest does the same whenever anything on it is overdue.
+opens with `@everyone`, so a missed deadline reaches everyone's phone as a ping
+instead of sitting unread in the channel. The twice-daily `notify` digest does
+the same whenever anything on it is overdue.
 
 ```json
-{ "mention_kinds": ["overdue", "due_in"] }
+{ "mention": "everyone", "mention_kinds": ["overdue", "due_in"] }
 ```
 
-Add any alert kind to `mention_kinds` to be pinged for it too, or set it to `[]`
-to never be pinged. Only the IDs in `my_user_ids` can ever be pinged — a role or
-`@everyone` quoted from a brief never is.
+Set `mention` (or `$SCRIPTCHECK_MENTION`) to `"here"` to ping only people who
+are online, or `"me"` to ping just the IDs in `my_user_ids`. Add any alert kind
+to `mention_kinds` to ping for it too, or set it to `[]` to never ping. The
+webhook can only ping `@everyone` if its channel lets it (the *Mention
+@everyone, @here and All Roles* permission). Nothing quoted from a brief ever
+pings.
 
 ### Configuring a host with no filesystem
 
@@ -752,7 +755,8 @@ embedding in a host that supplies its own document shell.
 | `resync_minutes` | `15` | Safety-net full resync in live mode. |
 | `reminder_lead_hours` | `[24, 2]` | How far ahead of a deadline to ping. |
 | `alert_kinds` | all six | Which live alerts to send. |
-| `mention_kinds` | `["overdue"]` | Which alerts also `@mention` you. `[]` never pings. |
+| `mention_kinds` | `["overdue"]` | Which alerts also ping. `[]` never pings. |
+| `mention` | `"everyone"` | Who pings reach: `"everyone"`, `"here"` or `"me"` (your `my_user_ids`). |
 | `data_file` | `data/threads.json` | Default fetch/report path. |
 | `overrides_file` | `overrides.json` | Hand corrections that beat the parser. |
 

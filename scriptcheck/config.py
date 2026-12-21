@@ -148,9 +148,21 @@ class Config:
             "needs_review",
         ]
     )
-    #: Alert kinds that also @mention you (my_user_ids), so they reach your
-    #: phone as a ping rather than a quiet message. Empty means never ping.
+    #: Alert kinds that also ping, so they reach phones as a notification
+    #: rather than a quiet message. Empty means never ping.
     mention_kinds: list[str] = field(default_factory=lambda: ["overdue"])
+    #: Who those pings reach: "everyone" (@everyone), "here" (@here) or
+    #: "me" (the IDs in my_user_ids).
+    mention: str = "everyone"
+
+    @property
+    def mention_target(self):
+        """What to ping: "everyone", "here", or the list of your user IDs."""
+
+        target = (self.mention or "").strip().lower().lstrip("@")
+        if target in ("everyone", "here"):
+            return target
+        return self.my_user_ids
 
     @property
     def assume_time_obj(self) -> time:
@@ -220,6 +232,9 @@ class Config:
         title = os.environ.get("SCRIPTCHECK_BOARD_TITLE")
         if title:
             self.board_title = title
+        mention = os.environ.get("SCRIPTCHECK_MENTION")
+        if mention:
+            self.mention = mention
         user_id = os.environ.get("SCRIPTCHECK_MY_USER_ID")
         if user_id and user_id not in self.my_user_ids:
             self.my_user_ids.append(user_id)

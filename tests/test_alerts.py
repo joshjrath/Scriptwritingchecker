@@ -193,6 +193,19 @@ class TestMentions(unittest.TestCase):
         self.assertEqual(allowed, {"parse": [], "users": ["111"]})
         self.assertEqual(mention_payload([]), ("", {"parse": [], "users": []}))
 
+    def test_payload_can_ping_everyone(self):
+        from scriptcheck.notify import mention_payload
+
+        self.assertEqual(mention_payload("everyone"), ("@everyone", {"parse": ["everyone"]}))
+        self.assertEqual(mention_payload("@here"), ("@here", {"parse": ["everyone"]}))
+
+    def test_mention_target_defaults_to_everyone(self):
+        from scriptcheck.config import Config
+
+        self.assertEqual(Config(my_user_ids=["1"]).mention_target, "everyone")
+        self.assertEqual(Config(my_user_ids=["1"], mention="here").mention_target, "here")
+        self.assertEqual(Config(my_user_ids=["1"], mention="me").mention_target, ["1"])
+
     def test_webhook_prefixes_the_first_message_only(self):
         from unittest import mock
         import json as _json
