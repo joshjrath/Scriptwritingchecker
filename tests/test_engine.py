@@ -154,6 +154,18 @@ class TestReports(unittest.TestCase):
         for expected in ("OVERDUE", "DUE TODAY", "DELIVERED", "NO DEADLINE FOUND"):
             self.assertIn(expected, text)
 
+    def test_every_status_renders(self):
+        from dataclasses import replace
+
+        from scriptcheck.models import STATUS_EMOJI, STATUS_LABEL
+
+        for status in Status:
+            self.assertIn(status, STATUS_EMOJI)
+            self.assertIn(status, STATUS_LABEL)
+            items = [replace(self.items[0], status=status)]
+            for fmt in ("text", "md"):
+                self.assertIn(STATUS_LABEL[status], render(items, CONFIG, fmt, NOW))
+
     def test_json_report_round_trips(self):
         payload = json.loads(render(self.items, CONFIG, "json", NOW))
         self.assertEqual(len(payload["assignments"]), len(self.items))

@@ -232,6 +232,7 @@ STATUS_EMOJI = {
     Status.SUBMITTED_LATE: "\U0001f7e2",
     Status.SUBMITTED: "✅",
     Status.NOT_MINE: "⚫",
+    Status.DUPLICATE: "\U0001f501",
     Status.IGNORED: "⚫",
 }
 
