@@ -166,9 +166,17 @@ def send_webhook(
     return sent
 
 
+#: Discord sits behind Cloudflare, which answers Python's default
+#: "Python-urllib" User-Agent with 403 Forbidden.
+USER_AGENT = "DiscordBot (scriptcheck, 1.0)"
+
+
 def _post(url: str, data: bytes, content_type: str) -> None:
     request = urllib.request.Request(
-        url, data=data, headers={"Content-Type": content_type}, method="POST"
+        url,
+        data=data,
+        headers={"Content-Type": content_type, "User-Agent": USER_AGENT},
+        method="POST",
     )
     with urllib.request.urlopen(request, timeout=30) as response:
         if response.status >= 300:  # pragma: no cover - urllib raises instead

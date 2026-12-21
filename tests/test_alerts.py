@@ -223,6 +223,7 @@ class TestMentions(unittest.TestCase):
                 return False
 
         def fake_urlopen(request, timeout=0):
+            self.assertTrue(request.get_header("User-agent").startswith("DiscordBot"))
             bodies.append(_json.loads(request.data))
             return Response()
 
