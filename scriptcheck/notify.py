@@ -34,7 +34,9 @@ def mention_payload(user_ids) -> tuple[str, dict]:
     nothing else in a message (a role or @everyone quoted from a brief) can.
     """
 
-    ids = [str(u) for u in (user_ids or []) if str(u).strip().isdigit()]
+    ids = list(dict.fromkeys(
+        str(u).strip() for u in (user_ids or []) if str(u).strip().isdigit()
+    ))
     prefix = " ".join(f"<@{u}>" for u in ids)
     return prefix, {"parse": [], "users": ids[:100]}
 

@@ -188,7 +188,7 @@ class TestMentions(unittest.TestCase):
     def test_payload_pings_only_the_named_users(self):
         from scriptcheck.notify import mention_payload
 
-        prefix, allowed = mention_payload(["111", "not-an-id", ""])
+        prefix, allowed = mention_payload(["111", "not-an-id", "", " 111 "])
         self.assertEqual(prefix, "<@111>")
         self.assertEqual(allowed, {"parse": [], "users": ["111"]})
         self.assertEqual(mention_payload([]), ("", {"parse": [], "users": []}))
