@@ -234,24 +234,25 @@ class LiveBoard:
         log.info("alerting: %s", body.replace("\n", " | ")[:200])
         if not url:
             return
-        from .notify import mention_payload
+        from .discord_format import alert_embed
+        from .notify import build_payloads
 
-        allowed = {"parse": []}
-        if should_mention(alerts, self.config.mention_kinds):
-            prefix, mentions = mention_payload(self.config.my_user_ids)
-            if prefix:
-                body, allowed = f"{prefix}\n{body}", mentions
+        ping = (
+            self.config.my_user_ids
+            if should_mention(alerts, self.config.mention_kinds)
+            else None
+        )
+        payloads = build_payloads(
+            embeds=[alert_embed(a) for a in alerts], mention_user_ids=ping
+        )
         try:
             async with self.aiohttp.ClientSession() as session:
-                await session.post(
-                    url,
-                    json={
-                        "content": body[:1900],
-                        "username": "Script Check",
-                        "allowed_mentions": allowed,
-                    },
-                    timeout=self.aiohttp.ClientTimeout(total=20),
-                )
+                for payload in payloads:
+                    await session.post(
+                        url,
+                        json=payload,
+                        timeout=self.aiohttp.ClientTimeout(total=20),
+                    )
         except Exception:
             log.exception("webhook post failed")
 

@@ -115,6 +115,8 @@ class Config:
     #: What the board calls itself, in the header and the browser tab.
     board_title: str = "Script Board"
     webhook_url: str = ""
+    #: Public address of the board, linked from the Discord digest's header.
+    board_url: str = ""
     data_file: str = "data/threads.json"
     #: Hand corrections that beat the parser, keyed by thread ID.
     overrides_file: str = "overrides.json"
@@ -210,6 +212,9 @@ class Config:
         logo = os.environ.get("SCRIPTCHECK_LOGO_URL")
         if logo:
             self.logo_url = logo
+        board_url = os.environ.get("SCRIPTCHECK_BOARD_URL")
+        if board_url:
+            self.board_url = board_url
         title = os.environ.get("SCRIPTCHECK_BOARD_TITLE")
         if title:
             self.board_title = title

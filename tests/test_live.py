@@ -191,16 +191,19 @@ class TestAlertMentions(unittest.IsolatedAsyncioTestCase):
 
         await self.board.send_alerts([Alert(OVERDUE, "1", "A Script", "late")])
         post = self.posts[0]
-        self.assertTrue(post["content"].startswith("<@111111111111111111>\n"))
+        self.assertEqual(post["content"], "<@111111111111111111>")
         self.assertEqual(post["allowed_mentions"]["users"], ["111111111111111111"])
+        self.assertEqual(post["embeds"][0]["author"]["name"], "Deadline missed")
+        self.assertEqual(post["embeds"][0]["title"], "A Script")
 
     async def test_other_alerts_stay_quiet(self):
         from scriptcheck.alerts import DUE_IN, Alert
 
         await self.board.send_alerts([Alert(DUE_IN, "1", "A Script", "soon")])
         post = self.posts[0]
-        self.assertNotIn("<@", post["content"])
+        self.assertNotIn("content", post)
         self.assertEqual(post["allowed_mentions"], {"parse": []})
+        self.assertEqual(len(post["embeds"]), 1)
 
 
 class TestAccessToken(unittest.IsolatedAsyncioTestCase):

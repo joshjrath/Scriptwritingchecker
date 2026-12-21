@@ -436,6 +436,17 @@ the reminders re-arm for the new one.
 
 Drop any kind from `alert_kinds` to stop hearing about it.
 
+### What it looks like in Discord
+
+Every message is a colour-coded card: red for overdue, orange for due today,
+yellow for due soon, blue for an unreadable deadline, green for delivered. Times
+are Discord timestamps, so each reader sees them in their own timezone and the
+"in 8 hours" counts down live. The twice-daily digest opens with a one-line
+summary and then one card per status, most urgent first. Deliveries older than a
+week are left off, since the board already has them. Set `board_url` (or
+`$SCRIPTCHECK_BOARD_URL`) to make the digest's header link to the board, and pass
+`notify --plain` for the old plain-text digest.
+
 ### Pinging you when a deadline is missed
 
 Alerts are quiet messages by default. An **overdue** alert is the exception: it
@@ -718,6 +729,7 @@ embedding in a host that supplies its own document shell.
 | `logo_url` | `""` | Your logo, as a URL the browser can reach. |
 | `board_title` | `Script Board` | Header text and browser tab title. |
 | `webhook_url` | `""` | Where `notify` and live alerts post. |
+| `board_url` | `""` | Board address linked from the Discord digest's header. |
 | `access_token` | `""` | Your own secret for the live board; empty means open. |
 | `view_token` | `""` | Read-only secret to share with a team. |
 | `serve_host` / `serve_port` | `0.0.0.0` / `8080` | Where `serve` binds. |

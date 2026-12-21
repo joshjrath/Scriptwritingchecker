@@ -41,30 +41,52 @@ def mention_payload(user_ids) -> tuple[str, dict]:
     return prefix, {"parse": [], "users": ids[:100]}
 
 
-def send_webhook(
-    url: str,
-    content: str,
+def build_payloads(
+    content: str = "",
+    embeds=None,
     username: str = "Script Check",
     mention_user_ids=None,
-) -> int:
-    """Post ``content`` to a Discord webhook. Returns the number of messages.
+) -> list[dict]:
+    """The webhook messages for some text and/or embeds.
 
     With ``mention_user_ids``, the first message opens with a ping to them.
     Without, nobody is pinged, whatever the text says.
     """
 
-    if not url:
-        raise ValueError("No webhook URL configured.")
+    from .discord_format import batch_embeds
+
     prefix, allowed = mention_payload(mention_user_ids)
     if prefix:
-        content = f"{prefix}\n{content}"
+        content = f"{prefix}\n{content}" if content else prefix
     else:
         allowed = {"parse": []}
+    texts = chunk(content) if content else []
+    batches = batch_embeds(list(embeds or []))
+    payloads: list[dict] = []
+    for i in range(max(len(texts), len(batches))):
+        payload: dict = {"username": username, "allowed_mentions": allowed}
+        if i < len(texts):
+            payload["content"] = texts[i]
+        if i < len(batches):
+            payload["embeds"] = batches[i]
+        payloads.append(payload)
+    return payloads
+
+
+def send_webhook(
+    url: str,
+    content: str = "",
+    username: str = "Script Check",
+    mention_user_ids=None,
+    embeds=None,
+) -> int:
+    """Post to a Discord webhook. Returns the number of messages sent."""
+
+    if not url:
+        raise ValueError("No webhook URL configured.")
     sent = 0
-    for part in chunk(content):
-        payload = json.dumps(
-            {"content": part, "username": username, "allowed_mentions": allowed}
-        ).encode()
+    for message in build_payloads(content, embeds, username, mention_user_ids):
+        payload = json.dumps(message).encode()
         request = urllib.request.Request(
             url,
             data=payload,
