@@ -298,6 +298,9 @@ class Assignment:
     word_count: Optional[int] = None
     tags: list[str] = field(default_factory=list)
     archived: bool = False
+    #: Someone typed "archive" in the thread: the script was scrapped, so it
+    #: is hidden from the board, the digest and every alert.
+    scrapped: bool = False
     status: Status = Status.PENDING
     submissions: list[Submission] = field(default_factory=list)
     replies_after_delivery: int = 0

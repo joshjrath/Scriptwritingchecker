@@ -197,6 +197,15 @@ class TestCollecting(unittest.TestCase):
         assignment = build_assignment(threads[0], CONFIG, NOW)
         self.assertEqual(assignment.status, Status.SUBMITTED)
 
+    def test_replying_archive_to_the_brief_scraps_it(self):
+        brief = msg("100", BRIEF)
+        reply = msg("203", "archive", minutes=40)
+        threads = collect_from_messages(
+            [brief, reply], CONFIG, replies_to={"203": "100"}, channel_name="my-assignments"
+        )
+        self.assertEqual(len(threads), 1)
+        self.assertEqual(build_assignment(threads[0], CONFIG, NOW).status, Status.IGNORED)
+
     def test_an_unrelated_link_does_not_attach_itself(self):
         brief = msg("100", BRIEF)
         loose = msg("202", f"unrelated {DRIVE}", minutes=50)  # replies to nothing
